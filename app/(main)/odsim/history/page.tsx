@@ -1,9 +1,9 @@
-import { requireAuth } from "@/lib/auth";
+import { requireToolAccess } from "@/lib/entitlements";
 import { ArrowLeft, BookOpen } from "lucide-react";
 import Link from "next/link";
 
 export default async function HistoryPage() {
-  await requireAuth();
+  await requireToolAccess("simulador");
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-8">

@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Checagem otimista: a validação definitiva continua em requireAuth() (lib/auth.ts)
+// Checagem otimista: a validação definitiva continua em requireAuth() (lib/auth.ts).
+// /admin fica fora de propósito: a rota responde 404 para quem não é admin, inclusive deslogado
+// (requireAdmin), em vez de redirecionar ao login e revelar que ela existe.
 const PROTECTED_PREFIXES = ["/hub", "/odsim", "/matmaker", "/clipping", "/configuration", "/help"];
 
 function isProtected(pathname: string) {

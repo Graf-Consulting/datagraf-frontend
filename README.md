@@ -22,7 +22,7 @@ Requisitos: Node 22 e npm.
 
 ```bash
 npm install
-cp .env.example .env.local   # preencha com as chaves do projeto Supabase
+cp .env.example .env.local   # preencha com as chaves do projeto Supabase (SUPABASE_SECRET_KEY só para o painel /admin)
 npm run dev                  # http://localhost:3000
 ```
 

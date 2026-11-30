@@ -44,7 +44,16 @@ explicitamente em vez de assumir que funciona.
 ## Contexto que não está no código
 
 - Dados de negócio virão de uma API própria (e do GeoServer no simulador). O Supabase fica só com
-  usuários e roles; RBAC ainda não foi implementado.
+  usuários, roles e cotas. Schema, runbooks e regras em [supabase/README.md](supabase/README.md).
+- **Papéis:** `cliente`, `analista`, `admin`. A fonte de verdade é a tabela `user_roles`; o JWT traz
+  `app_metadata.role` (Custom Access Token Hook). Use `requireAdmin()` (relê o banco) nas rotas e
+  ações de `/admin`, e `requireToolAccess()` ([lib/entitlements.ts](lib/entitlements.ts)) nas
+  páginas de ferramenta. Quem não pode ver recebe 404.
+- **Nunca calcule limite no front.** O limite vem de `resolve_effective_limits` no banco
+  (`my_effective_limits()` para o próprio usuário). Escrita de papel/cota/plano só pelas funções
+  `admin_*` (auditadas), nunca `update` direto.
+- **Menu:** itens da sidebar ficam em [lib/nav-items.ts](lib/nav-items.ts) e são filtrados no
+  servidor (`/api/nav`). Ferramenta nova com acesso por contrato = campo `tool` no item.
 - Não há restrição de quem pode logar; é intencional.
 - `/analises` e `/insights` são públicas de propósito.
 - O e-mail de contato da página Help ainda não foi definido; não invente um.
