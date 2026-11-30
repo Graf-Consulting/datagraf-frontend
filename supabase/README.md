@@ -13,6 +13,7 @@ remoto (`supabase migration list` mostra as duas colunas iguais).
 | `…_usage_reservation`            | `reserve_usage` (UPDATE condicional atômico), `confirm_usage`, `refund_usage`, TTL                                                                                                 |
 | `…_admin_layer`                  | Funções `admin_*`: validam o admin no banco e gravam `audit_log`                                                                                                                   |
 | `…_jobs_and_observability`       | Jobs `pg_cron` (renovação diária e TTL a cada 5 min) e views de uso                                                                                                                |
+| `…_no_auto_promotion`            | Todo usuário nasce `cliente`, qualquer que seja o provedor (revisão da Q-14: sem auto-promoção por login Google)                                                                   |
 
 ## Regras que não podem ser quebradas
 
@@ -95,8 +96,9 @@ Qual dos dois usar depende da signing key do projeto (Settings → JWT Keys).
 
 ## Runbook de onboarding de colaborador GRAF
 
-O e-mail corporativo é Microsoft 365, e a Microsoft nunca auto-promove. Todo colaborador nasce
-`cliente`.
+Nenhum login auto-promove: todo usuário nasce `cliente`, seja Google ou Microsoft. O e-mail
+corporativo é Microsoft 365, e uma conta Google criada com um endereço `@grafconsulting.com.br`
+continua existindo depois que a caixa é apagada, por isso o domínio não basta para promover ninguém.
 
 1. O colaborador faz o primeiro login com a conta Microsoft corporativa.
 2. Avisa um admin.
