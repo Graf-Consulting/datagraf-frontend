@@ -58,6 +58,10 @@ Outras regras:
 - No cliente, use `useAuth()` ([AuthProvider](components/layout/AuthProvider.tsx)) para saber se há
   usuário logado. Ele serve só para exibição; não use para autorizar nada.
 - Não faça checagem de autenticação em layouts: eles não re-renderizam na navegação.
+- Rotas administrativas usam `await requireAdmin()` e **não** entram em `PROTECTED_PREFIXES`:
+  respondem 404 para quem não é admin, inclusive deslogado.
+- Páginas de ferramenta usam `await requireToolAccess("simulador")` (ou com modo, ex.
+  `"par_unico"`): ferramenta fora dos `acessos` do plano responde 404.
 
 ## Páginas
 

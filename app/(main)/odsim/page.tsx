@@ -1,10 +1,10 @@
-import { requireAuth } from "@/lib/auth";
+import { requireToolAccess } from "@/lib/entitlements";
 import { MapPin, BookOpen } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { LinkCard } from "@/components/ui/LinkCard";
 
 export default async function ODSimPage() {
-  await requireAuth();
+  await requireToolAccess("simulador");
 
   const tools = [
     {

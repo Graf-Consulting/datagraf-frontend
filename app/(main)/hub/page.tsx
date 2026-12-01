@@ -1,5 +1,6 @@
 import { BarChart3, Settings, FilePlus, Map, Lightbulb, BookOpen } from "lucide-react";
 import { requireAuth } from "@/lib/auth";
+import { getMyLimits, hasToolAccess } from "@/lib/entitlements";
 import { PageHero } from "@/components/ui/PageHero";
 import { LinkCard } from "@/components/ui/LinkCard";
 
@@ -7,7 +8,10 @@ export default async function HubPage() {
   const claims = await requireAuth();
   const displayName = (claims.user_metadata as { full_name?: string })?.full_name || claims.email;
 
-  const quickAccess = [
+  const eff = await getMyLimits();
+  const canSimulate = hasToolAccess(eff, "simulador");
+
+  const allItems = [
     {
       title: "Análises",
       description: "Acesse os painéis e relatórios técnicos.",
@@ -26,12 +30,14 @@ export default async function HubPage() {
       description: "Cenários de transporte multimodal.",
       icon: Map,
       href: "/odsim/simulator",
+      tool: "simulador",
     },
     {
       title: "Histórico de Simulações",
       description: "Acesse e gerencie suas simulações anteriores.",
       icon: BookOpen,
       href: "/odsim/history",
+      tool: "simulador",
     },
     {
       title: "MatMaker",
@@ -46,6 +52,8 @@ export default async function HubPage() {
       href: "/configuration",
     },
   ];
+  // Itens de ferramenta fora de `acessos` não são renderizados
+  const quickAccess = allItems.filter((item) => !("tool" in item) || canSimulate);
 
   return (
     <main className="mx-auto max-w-6xl space-y-12 px-4 pb-16 pt-8">

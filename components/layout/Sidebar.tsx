@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isActivePath } from "@/lib/navigation";
@@ -14,22 +15,24 @@ import {
   Newspaper,
   ChevronLeft,
   ChevronRight,
+  ShieldCheck,
+  type LucideIcon,
 } from "lucide-react";
+import type { NavIcon, SidebarNav } from "@/lib/nav-items";
 import { useAuth } from "./AuthProvider";
 
-const navItems = [
-  { href: "/hub", label: "Início", icon: Home },
-  { href: "/analises", label: "Análises", icon: BarChart3 },
-  { href: "/insights", label: "Insights", icon: Lightbulb },
-  { href: "/clipping", label: "Clipping", icon: Newspaper },
-  { href: "/odsim", label: "ODSim", icon: Map },
-  { href: "/matmaker", label: "MatMaker", icon: FilePlus },
-];
-
-const footerItems = [
-  { href: "/configuration", label: "Configurações", icon: Settings },
-  { href: "/help", label: "Ajuda", icon: HelpCircle },
-];
+// Os itens vêm filtrados do servidor (lib/nav-items.ts) conforme papel e `acessos`
+const ICONS: Record<NavIcon, LucideIcon> = {
+  home: Home,
+  analises: BarChart3,
+  insights: Lightbulb,
+  clipping: Newspaper,
+  odsim: Map,
+  matmaker: FilePlus,
+  admin: ShieldCheck,
+  settings: Settings,
+  help: HelpCircle,
+};
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -40,8 +43,27 @@ interface SidebarProps {
 export default function Sidebar({ isCollapsed, canToggle, onToggle }: SidebarProps) {
   const pathname = usePathname();
   const { user, loading } = useAuth();
+  const [nav, setNav] = useState<SidebarNav | null>(null);
+  const userId = user?.id;
 
-  if (loading || !user) return null;
+  // Itens permitidos vêm do servidor; os demais nem chegam ao navegador
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    fetch("/api/nav", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: SidebarNav | null) => {
+        if (active) setNav(data);
+      })
+      .catch(() => {
+        if (active) setNav(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  if (loading || !user || !nav) return null;
 
   return (
     <aside
@@ -71,9 +93,9 @@ export default function Sidebar({ isCollapsed, canToggle, onToggle }: SidebarPro
         </p>
 
         <nav className="space-y-1">
-          {navItems.map((item) => {
+          {nav.main.map((item) => {
             const isActive = isActivePath(pathname, item.href);
-            const Icon = item.icon;
+            const Icon = ICONS[item.icon];
 
             return (
               <Link
@@ -118,9 +140,9 @@ export default function Sidebar({ isCollapsed, canToggle, onToggle }: SidebarPro
           Sistema
         </p>
 
-        {footerItems.map((item) => {
+        {nav.footer.map((item) => {
           const isActive = isActivePath(pathname, item.href);
-          const Icon = item.icon;
+          const Icon = ICONS[item.icon];
           return (
             <Link
               key={item.label}

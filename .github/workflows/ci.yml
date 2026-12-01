@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Chaves de limite têm janela mensal (simulacoes_por_mes, consultas_por_mes).
+      # Falha se voltar alguma chave com sufixo diário em código, migrations, tipos ou docs.
+      - run: npm run check:limit-keys
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+      - run: npx tsc --noEmit --incremental false
