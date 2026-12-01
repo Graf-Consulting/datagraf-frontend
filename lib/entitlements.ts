@@ -8,7 +8,7 @@ import type { AppRole, UserStatus } from "@/lib/supabase/database.types";
 // Linguagem de limites do plano (JSONB em public.plans e public.user_quotas.overrides).
 // Janela única mensal: as chaves de contagem terminam em _por_mes (decisão Q-16).
 export interface PlanLimits {
-  acessos?: string[]; // ex.: ["extrator", "simulador:par_unico"]
+  acessos?: string[]; // ex.: ["extrator", "simulador:single_pair"]
   simulacoes_por_mes?: number;
   consultas_por_mes?: number;
   extrator_linhas_por_consulta?: number;
@@ -41,7 +41,7 @@ export const getMyLimits = cache(async (): Promise<EffectiveLimits | null> => {
   return data as unknown as EffectiveLimits;
 });
 
-// "simulador" libera todos os modos; "simulador:par_unico" libera só esse modo.
+// "simulador" libera todos os modos; "simulador:single_pair" libera só esse modo.
 // Sem modo: basta ter a ferramenta em algum modo (ex.: a página inicial do ODSim).
 export function hasToolAccess(eff: EffectiveLimits | null, acao: string, modo?: string) {
   if (!eff || eff.status !== "ativo") return false;
