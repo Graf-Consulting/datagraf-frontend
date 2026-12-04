@@ -3,7 +3,8 @@ import { ArrowLeft, MapPin } from "lucide-react";
 import Link from "next/link";
 
 export default async function SimulatorPage() {
-  // Modo interativo (par único). A simulação em lote, quando existir, usa requireToolAccess("simulador", "lote").
+  // Modo par único. As telas de matriz OD e de alternativas multimodal, quando existirem, usam
+  // requireToolAccess("simulador", "od_matrix") e ("simulador", "multimodal_alternatives").
   await requireToolAccess("simulador", "single_pair");
 
   return (
