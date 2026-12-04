@@ -4,7 +4,7 @@ import Link from "next/link";
 
 export default async function SimulatorPage() {
   // Modo interativo (par único). A simulação em lote, quando existir, usa requireToolAccess("simulador", "lote").
-  await requireToolAccess("simulador", "par_unico");
+  await requireToolAccess("simulador", "single_pair");
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-8">

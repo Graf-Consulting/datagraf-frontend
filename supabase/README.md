@@ -39,7 +39,7 @@ Chamadas com a service role (`/rest/v1/rpc/...`). Todas devolvem JSON com `http_
 | `refund_usage(p_event_id, p_motivo)`                                                   | erro (`erro`) ou cancelamento (`cancelado`) | 200 (idempotente), 404, 409 (já confirmado)                                                                                |
 | `resolve_effective_limits(p_user_id)`                                                  | consulta                                    | limite efetivo, papel e `bypass`                                                                                           |
 
-`p_acao`: `simulador` ou `extrator`. `p_modo`: ex. `par_unico`, `lote`. Analista e admin passam
+`p_acao`: `simulador` ou `extrator`. `p_modo`: ex. `single_pair`, `lote`. Analista e admin passam
 pelo mesmo ciclo (o evento é gravado), só sem checagem de limite. Reserva não confirmada volta ao
 saldo após `reservation_ttl_seconds` (em `platform_config`, hoje 3600 s; ajustar para 2× o
 timeout real da operação).

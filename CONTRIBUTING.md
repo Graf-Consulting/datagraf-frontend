@@ -61,7 +61,7 @@ Outras regras:
 - Rotas administrativas usam `await requireAdmin()` e **não** entram em `PROTECTED_PREFIXES`:
   respondem 404 para quem não é admin, inclusive deslogado.
 - Páginas de ferramenta usam `await requireToolAccess("simulador")` (ou com modo, ex.
-  `"par_unico"`): ferramenta fora dos `acessos` do plano responde 404.
+  `"single_pair"`): ferramenta fora dos `acessos` do plano responde 404.
 
 ## Páginas
 

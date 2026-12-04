@@ -65,7 +65,7 @@ export default async function AdminPlansPage({
       ))}
 
       <p className="text-xs text-fg-faint">
-        Chaves: <code>acessos</code> (lista, ex.: &quot;simulador:par_unico&quot;),{" "}
+        Chaves: <code>acessos</code> (lista, ex.: &quot;simulador:single_pair&quot;),{" "}
         <code>simulacoes_por_mes</code>, <code>consultas_por_mes</code>,{" "}
         <code>extrator_linhas_por_consulta</code>. Chave ausente = sem teto.
       </p>
