@@ -44,8 +44,8 @@ Chamadas com a service role (`/rest/v1/rpc/...`). Todas devolvem JSON com `http_
 `acessos` como `simulador:<modo>`. Síncrono × fila não é modo nem acesso: a API decide pelo número
 de pares de cálculo, comparando com `simulador.sync_max_pares` (em `platform_config`, hoje 500).
 Analista e admin passam pelo mesmo ciclo (o evento é gravado), só sem checagem de limite. Reserva
-não confirmada volta ao saldo após `reservation_ttl_seconds` (em `platform_config`, hoje 3600 s; ajustar para 2× o
-timeout real da operação).
+não confirmada volta ao saldo após `reservation_ttl_seconds` (em `platform_config`, hoje 3600 s;
+ajustar para 2× o timeout real da operação).
 
 ---
 
