@@ -32,7 +32,9 @@ remoto (`supabase migration list` mostra as duas colunas iguais).
 
 ## Contrato para a FastAPI
 
-Chamadas com a service role (`/rest/v1/rpc/...`). Todas devolvem JSON com `http_status` lógico.
+Chamadas com a service role (`/rest/v1/rpc/...`). `reserve_usage`, `confirm_usage` e `refund_usage`
+devolvem JSON com `http_status` lógico; `resolve_effective_limits` e `simulator_config` devolvem os
+dados direto.
 
 | Função                                                                                 | Uso                                         | Respostas                                                                                                                       |
 | -------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,10 +44,12 @@ Chamadas com a service role (`/rest/v1/rpc/...`). Todas devolvem JSON com `http_
 | `resolve_effective_limits(p_user_id)`                                                  | consulta                                    | limite efetivo, papel e `bypass`                                                                                                |
 | `simulator_config()`                                                                   | ler configuração do simulador               | `{ sync_max_pares, reservation_ttl_seconds }` da `platform_config` (defaults 500 e 3600); executável apenas pela `service_role` |
 
-`p_acao`: `simulador` ou `extrator`. `p_modo`: ex. `single_pair`, `lote`. Analista e admin passam
-pelo mesmo ciclo (o evento é gravado), só sem checagem de limite. Reserva não confirmada volta ao
-saldo após `reservation_ttl_seconds` (em `platform_config`, hoje 3600 s; ajustar para 2× o
-timeout real da operação).
+`p_acao`: `simulador` ou `extrator`. `p_modo` do simulador: `single_pair`, `od_matrix` ou
+`multimodal_alternatives`. Síncrono ou fila não é modo: a API decide comparando os pares de cálculo
+com `sync_max_pares` (lido de `simulator_config()`). Analista e admin passam pelo mesmo ciclo (o
+evento é gravado), só sem checagem de limite. Reserva não confirmada volta ao saldo após
+`reservation_ttl_seconds` (em `platform_config`, hoje 3600 s; ajustar para 2× o timeout real da
+operação).
 
 ---
 
