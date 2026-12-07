@@ -14,6 +14,8 @@ remoto (`supabase migration list` mostra as duas colunas iguais).
 | `…_admin_layer`                  | Funções `admin_*`: validam o admin no banco e gravam `audit_log`                                                                                                                   |
 | `…_jobs_and_observability`       | Jobs `pg_cron` (renovação diária e TTL a cada 5 min) e views de uso                                                                                                                |
 | `…_no_auto_promotion`            | Todo usuário nasce `cliente`, qualquer que seja o provedor (revisão da Q-14: sem auto-promoção por login Google)                                                                   |
+| `…_simulator_access_modes`       | Modos do simulador em `acessos` (`single_pair`, `od_matrix`, `multimodal_alternatives`) e `simulador.sync_max_pares`                                                               |
+| `…_simulator_config`             | RPC `simulator_config()` para a API (D34): só `sync_max_pares` e `reservation_ttl_seconds`, só `service_role`                                                                      |
 
 ## Regras que não podem ser quebradas
 
@@ -30,19 +32,24 @@ remoto (`supabase migration list` mostra as duas colunas iguais).
 
 ## Contrato para a FastAPI
 
-Chamadas com a service role (`/rest/v1/rpc/...`). Todas devolvem JSON com `http_status` lógico.
+Chamadas com a service role (`/rest/v1/rpc/...`). `reserve_usage`, `confirm_usage` e `refund_usage`
+devolvem JSON com `http_status` lógico; `resolve_effective_limits` e `simulator_config` devolvem os
+dados direto.
 
-| Função                                                                                 | Uso                                         | Respostas                                                                                                                  |
-| -------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `reserve_usage(p_user_id, p_acao, p_modo, p_quantidade, p_idempotency_key, p_linhas?)` | antes de executar                           | 200, 400, 403 (sem papel, banido, fora de `acessos`), 409 (chave de outro usuário), 429 (sem cota ou linhas acima do teto) |
-| `confirm_usage(p_event_id)`                                                            | sucesso                                     | 200 (idempotente), 404, 409 (já estornado)                                                                                 |
-| `refund_usage(p_event_id, p_motivo)`                                                   | erro (`erro`) ou cancelamento (`cancelado`) | 200 (idempotente), 404, 409 (já confirmado)                                                                                |
-| `resolve_effective_limits(p_user_id)`                                                  | consulta                                    | limite efetivo, papel e `bypass`                                                                                           |
+| Função                                                                                 | Uso                                         | Respostas                                                                                                                       |
+| -------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `reserve_usage(p_user_id, p_acao, p_modo, p_quantidade, p_idempotency_key, p_linhas?)` | antes de executar                           | 200, 400, 403 (sem papel, banido, fora de `acessos`), 409 (chave de outro usuário), 429 (sem cota ou linhas acima do teto)      |
+| `confirm_usage(p_event_id)`                                                            | sucesso                                     | 200 (idempotente), 404, 409 (já estornado)                                                                                      |
+| `refund_usage(p_event_id, p_motivo)`                                                   | erro (`erro`) ou cancelamento (`cancelado`) | 200 (idempotente), 404, 409 (já confirmado)                                                                                     |
+| `resolve_effective_limits(p_user_id)`                                                  | consulta                                    | limite efetivo, papel e `bypass`                                                                                                |
+| `simulator_config()`                                                                   | ler configuração do simulador               | `{ sync_max_pares, reservation_ttl_seconds }` da `platform_config` (defaults 500 e 3600); executável apenas pela `service_role` |
 
-`p_acao`: `simulador` ou `extrator`. `p_modo`: ex. `single_pair`, `lote`. Analista e admin passam
-pelo mesmo ciclo (o evento é gravado), só sem checagem de limite. Reserva não confirmada volta ao
-saldo após `reservation_ttl_seconds` (em `platform_config`, hoje 3600 s; ajustar para 2× o
-timeout real da operação).
+`p_acao`: `simulador` ou `extrator`. `p_modo` do simulador: `single_pair`, `od_matrix` ou
+`multimodal_alternatives`. Síncrono ou fila não é modo: a API decide comparando os pares de cálculo
+com `sync_max_pares` (lido de `simulator_config()`). Analista e admin passam pelo mesmo ciclo (o
+evento é gravado), só sem checagem de limite. Reserva não confirmada volta ao saldo após
+`reservation_ttl_seconds` (em `platform_config`, hoje 3600 s; ajustar para 2× o timeout real da
+operação).
 
 ---
 
