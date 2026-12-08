@@ -1,6 +1,6 @@
 "use client";
 
-import KpiCard from "@/components/landing/KpiCard";
+import { StatCard } from "@/components/ui/StatCard";
 
 const kpis = [
   { label: "Registros integrados", value: "15m+", delta: "5", deltaPositive: true },
@@ -12,7 +12,7 @@ export default function KpisSection() {
   return (
     <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       {kpis.map((kpi) => (
-        <KpiCard key={kpi.label} {...kpi} />
+        <StatCard key={kpi.label} {...kpi} />
       ))}
     </section>
   );
