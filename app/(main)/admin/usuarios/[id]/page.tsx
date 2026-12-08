@@ -2,35 +2,69 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { COUNTER_LABELS } from "@/lib/admin-data";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
-import type { EffectiveLimits } from "@/lib/entitlements";
+import {
+  AUDIT_LABELS,
+  AdminRpcError,
+  COUNTER_LABELS,
+  ROLE_LABELS,
+  getUser,
+  listUsageEvents,
+  type AdminUserDetail,
+  type UsageEventRow,
+} from "@/lib/admin-data";
+import { feedbackFrom } from "@/lib/admin-feedback";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Notice } from "@/components/ui/Notice";
+import { SectionCard } from "@/components/ui/SectionCard";
+import { UsageBar } from "@/components/ui/UsageBar";
+import { Select } from "@/components/ui/Select";
+import {
+  buttonDanger,
+  buttonPrimary,
+  buttonSecondary,
+  fieldLabel,
+  inputClass,
+} from "@/components/ui/form-styles";
 import {
   banUserAction,
   releasePlanAction,
   revokeSessionsAction,
+  setContractEndDateAction,
   setOverrideAction,
   setRoleAction,
+  unbanUserAction,
 } from "../../actions";
 
+const ROLES = ["cliente", "analista", "admin"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const input =
-  "mt-1 block w-full rounded-lg border border-overlay/[0.08] bg-base/60 px-3 py-2 text-sm text-fg";
-const button = "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white";
 
-type Summary = Record<string, { limite: number; usado: number; nao_usado: number }>;
+const fmtDate = (d: string | null | undefined) =>
+  d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR") : "—";
+const fmtDateTime = (d: string | null | undefined) =>
+  d ? new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+const EVENT_TONES: Record<UsageEventRow["status"], BadgeTone> = {
+  confirmado: "accent",
+  reservado: "neutral",
+  estornado: "danger",
+};
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <section className="glass-card space-y-4 rounded-2xl p-6">
-      <h2 className="text-lg font-semibold text-fg-strong">{title}</h2>
-      {children}
-    </section>
+    <div>
+      <dt className="text-xs text-fg-subtle">{label}</dt>
+      <dd className="mt-0.5 text-sm text-fg">{children}</dd>
+    </div>
   );
 }
 
-const fmtDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR");
+function Json({ value }: { value: unknown }) {
+  return (
+    <pre className="overflow-x-auto rounded-lg bg-base/60 p-3 font-mono text-xs text-fg-muted">
+      {JSON.stringify(value ?? {}, null, 2)}
+    </pre>
+  );
+}
 
 export default async function AdminUserPage({
   params,
@@ -41,157 +75,147 @@ export default async function AdminUserPage({
 }) {
   const claims = await requireAdmin();
   const { id } = await params;
-  const { ok, erro } = await searchParams;
+  const feedback = feedbackFrom(await searchParams);
   if (!UUID.test(id)) notFound();
 
-  const admin = createAdminClient();
-  const supabase = await createClient();
+  let detail: AdminUserDetail;
+  try {
+    detail = await getUser(id);
+  } catch (e) {
+    if (e instanceof AdminRpcError && e.code === "P0002") notFound();
+    throw e;
+  }
 
-  const [
-    { data: authUser },
-    { data: roleRow },
-    { data: quota },
-    { data: periods },
-    { data: plans },
-    { data: audit },
-    { data: eff },
-  ] = await Promise.all([
-    admin.auth.admin.getUserById(id),
-    supabase.from("user_roles").select("role, status").eq("user_id", id).maybeSingle(),
-    supabase
-      .from("user_quotas")
-      .select("overrides, anchor_date, contract_end_date, plans(slug, nome)")
-      .eq("user_id", id)
-      .maybeSingle(),
-    supabase
-      .from("quota_periods")
-      .select("id, period_start, period_end, closed_at, usage_summary, plans(slug)")
-      .eq("user_id", id)
-      .order("created_at", { ascending: false })
-      .limit(24),
-    supabase.from("plans").select("slug, nome").eq("ativo", true).order("slug"),
-    supabase
-      .from("audit_log")
-      .select("id, acao, before, after, nota, created_at, actor_id")
-      .eq("target_user_id", id)
-      .order("created_at", { ascending: false })
-      .limit(20),
-    // Limite efetivo resolvido no banco (função única), não o JSON cru
-    admin.rpc("resolve_effective_limits", { p_user_id: id }),
-  ]);
+  let events: UsageEventRow[] | null = null;
+  try {
+    events = (await listUsageEvents(id, 20)).rows;
+  } catch (e) {
+    console.error("[admin] falha ao listar eventos de uso", e);
+  }
 
-  const user = authUser?.user;
-  if (!user) notFound();
-
-  // Contadores do ciclo aberto (o resumo dos fechados fica em usage_summary)
-  const openPeriod = periods?.find((p) => !p.closed_at);
-  const { data: openCounters } = openPeriod
-    ? await supabase
-        .from("usage_counters")
-        .select("chave, usadas, limite")
-        .eq("quota_period_id", openPeriod.id)
-    : { data: [] };
-
-  const limits = (eff as unknown as EffectiveLimits | null) ?? null;
-  const name = (user.user_metadata as { full_name?: string })?.full_name;
+  const { user, role, status, quota, current_period: period } = detail;
   const isSelf = claims.sub === id;
-  const isCliente = roleRow?.role === "cliente";
-  const planSlug = (quota?.plans as { slug: string } | null)?.slug;
+  const isCliente = role === "cliente";
+  const isBanned = status === "desativado";
+  const counters = Object.entries(period?.counters ?? {});
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 pb-16 pt-8">
       <Link
         href="/admin"
-        className="inline-flex items-center gap-2 text-sm text-fg-subtle hover:text-accent-fg"
+        className="-my-3 inline-flex items-center gap-2 py-3 text-sm text-fg-subtle transition-colors hover:text-accent-fg"
       >
         <ArrowLeft className="h-4 w-4" /> Voltar para usuários
       </Link>
 
       <header className="glass-accent rounded-2xl p-8">
-        <h1 className="text-2xl font-bold text-fg-strong">{name || user.email}</h1>
+        <h1 className="text-2xl font-bold text-fg-strong">{user.nome || user.email}</h1>
         <p className="mt-1 text-sm text-fg-muted">
-          {user.email} · login por {(user.app_metadata as { provider?: string })?.provider ?? "?"} ·
-          papel <strong>{roleRow?.role ?? "sem papel"}</strong>
-          {roleRow?.status === "desativado" && " · BANIDO"}
+          {user.email} · login por {user.provider ?? "?"}
         </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Badge tone={role === "admin" ? "accent" : "neutral"}>
+            {role ? ROLE_LABELS[role] : "sem papel"}
+          </Badge>
+          {isCliente && quota && <Badge tone="neutral">plano {quota.plan_nome}</Badge>}
+          {isBanned && <Badge tone="danger">banido</Badge>}
+          {isSelf && <Badge tone="neutral">você</Badge>}
+        </div>
+        <dl className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3">
+          <Fact label="Cadastro">{fmtDateTime(user.created_at)}</Fact>
+          <Fact label="Último acesso">{fmtDateTime(user.last_sign_in_at)}</Fact>
+          <Fact label="Sessões ativas">{detail.sessions_ativas}</Fact>
+        </dl>
       </header>
 
-      {ok && (
-        <p className="rounded-xl border border-accent/20 bg-accent/10 p-4 text-sm text-accent-fg">
-          {ok}
-        </p>
-      )}
-      {erro && (
-        <p className="rounded-xl border border-overlay/[0.12] bg-surface p-4 text-sm text-fg">
-          Erro: {erro}
-        </p>
-      )}
+      {feedback && <Notice tone={feedback.tone}>{feedback.text}</Notice>}
 
-      <Section title="Papel">
+      <SectionCard
+        title="Papel"
+        description="Mudar o papel encerra as sessões do usuário; o novo papel vale no próximo login."
+      >
         <form action={setRoleAction} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="target" value={id} />
-          <label className="text-xs text-fg-subtle">
-            Novo papel
-            <select name="role" defaultValue={roleRow?.role ?? "cliente"} className={input}>
-              <option value="cliente">cliente</option>
-              <option value="analista">analista</option>
-              <option value="admin">admin</option>
-            </select>
-          </label>
-          <label className="flex-1 text-xs text-fg-subtle">
+          <Select
+            name="role"
+            label="Novo papel"
+            defaultValue={role ?? "cliente"}
+            options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+          />
+          <label className={`${fieldLabel} min-w-48 flex-1`}>
             Nota (opcional)
-            <input name="nota" placeholder="ex.: onboarding de colaborador" className={input} />
+            <input
+              name="nota"
+              placeholder="ex.: onboarding de colaborador"
+              className={inputClass}
+            />
           </label>
-          <button className={button}>Salvar papel</button>
+          <button className={buttonPrimary}>Salvar papel</button>
         </form>
-        <p className="text-xs text-fg-faint">
-          Mudar o papel encerra as sessões do usuário; o novo papel vale no próximo login.
-        </p>
-      </Section>
+      </SectionCard>
 
       {isCliente && (
-        <Section title="Plano e cota">
-          <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
-            <div>
-              <dt className="text-xs text-fg-subtle">Plano</dt>
-              <dd className="text-fg">{planSlug ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-fg-subtle">Âncora do ciclo</dt>
-              <dd className="text-fg">{quota?.anchor_date ? fmtDate(quota.anchor_date) : "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-fg-subtle">Ciclo atual</dt>
-              <dd className="text-fg">
-                {openPeriod
-                  ? `${fmtDate(openPeriod.period_start)} a ${fmtDate(openPeriod.period_end)}`
-                  : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-fg-subtle">Próxima renovação</dt>
-              <dd className="text-fg">{openPeriod ? fmtDate(openPeriod.period_end) : "—"}</dd>
-            </div>
+        <SectionCard title="Plano e cota">
+          <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
+            <Fact label="Plano">{quota ? `${quota.plan_nome} (${quota.plan_slug})` : "—"}</Fact>
+            <Fact label="Âncora do ciclo">{fmtDate(quota?.anchor_date)}</Fact>
+            <Fact label="Ciclo atual">
+              {period ? `${fmtDate(period.start)} a ${fmtDate(period.end)}` : "—"}
+            </Fact>
+            <Fact label="Fim de contrato">{fmtDate(quota?.contract_end_date)}</Fact>
+            <Fact label="Liberado por">{quota?.released_by_email ?? "sistema"}</Fact>
+            <Fact label="Liberado em">{fmtDateTime(quota?.released_at)}</Fact>
           </dl>
 
-          <div className="text-sm">
-            <p className="mb-1 text-xs text-fg-subtle">Saldo no ciclo atual</p>
-            {(openCounters ?? []).map((c) => (
-              <p key={c.chave} className="text-fg">
-                {COUNTER_LABELS[c.chave] ?? c.chave}: {c.usadas} de {c.limite} (restam{" "}
-                {c.limite - c.usadas})
-              </p>
+          <div className="space-y-3">
+            <p className="text-xs text-fg-subtle">Saldo no ciclo atual</p>
+            {counters.map(([chave, c]) => (
+              <UsageBar
+                key={chave}
+                label={COUNTER_LABELS[chave] ?? chave}
+                usadas={c.usado}
+                limite={c.limite}
+              />
             ))}
+            {counters.length === 0 && (
+              <p className="text-sm text-fg-muted">Sem contadores no ciclo atual.</p>
+            )}
           </div>
 
-          <div className="text-sm">
+          <div>
             <p className="mb-1 text-xs text-fg-subtle">
               Limite efetivo (plano + overrides, resolvido no banco)
             </p>
-            <pre className="overflow-x-auto rounded-lg bg-base/60 p-3 text-xs text-fg-muted">
-              {JSON.stringify(limits?.limits ?? {}, null, 2)}
-            </pre>
+            <Json value={detail.effective_limits.limits} />
           </div>
+
+          <form
+            action={setContractEndDateAction}
+            className="space-y-3 border-t border-overlay/[0.06] pt-4"
+          >
+            <input type="hidden" name="target" value={id} />
+            <p className="text-sm font-medium text-fg">Fim de contrato</p>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className={fieldLabel}>
+                Data (vazio limpa)
+                <input
+                  type="date"
+                  name="contract_end_date"
+                  defaultValue={quota?.contract_end_date?.slice(0, 10) ?? ""}
+                  className={inputClass}
+                />
+              </label>
+              <label className={`${fieldLabel} min-w-48 flex-1`}>
+                Nota (opcional)
+                <input name="nota" placeholder="ex.: renovação assinada" className={inputClass} />
+              </label>
+              <button className={buttonSecondary}>Salvar data</button>
+            </div>
+            <p className="text-xs text-fg-faint">
+              Só registra a data: não mexe no plano, na âncora nem no saldo. Sem efeito nos limites
+              na v1.
+            </p>
+          </form>
 
           <form
             action={releasePlanAction}
@@ -199,37 +223,37 @@ export default async function AdminUserPage({
           >
             <input type="hidden" name="target" value={id} />
             <p className="text-sm font-medium text-fg">Liberar plano</p>
+            <p className="rounded-lg border border-overlay/[0.08] bg-overlay/[0.04] p-3 text-xs text-fg-muted">
+              <strong className="text-fg">Atenção:</strong> liberar um plano fecha o ciclo atual e
+              abre outro com âncora em hoje, e o saldo volta ao limite do plano. O histórico de
+              usado e não usado fica guardado. Use o plano &quot;teste&quot; para rebaixar um
+              cliente que não renovou.
+            </p>
             <div className="grid gap-3 md:grid-cols-2">
-              <label className="text-xs text-fg-subtle">
-                Plano
-                <select name="plan" defaultValue="starter-pack" className={input}>
-                  {(plans ?? []).map((p) => (
-                    <option key={p.slug} value={p.slug}>
-                      {p.nome} ({p.slug})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-xs text-fg-subtle">
-                Fim de contrato (opcional, sem efeito na v1)
-                <input type="date" name="contract_end_date" className={input} />
+              <Select
+                name="plan"
+                label="Plano"
+                defaultValue={quota?.plan_slug}
+                options={detail.plans_disponiveis.map((p) => ({
+                  value: p.slug,
+                  label: `${p.nome} (${p.slug})`,
+                }))}
+              />
+              <label className={fieldLabel}>
+                Fim de contrato (opcional)
+                <input type="date" name="contract_end_date" className={inputClass} />
               </label>
             </div>
-            <label className="block text-xs text-fg-subtle">
+            <label className={fieldLabel}>
               Overrides (JSON, opcional)
               <textarea
                 name="overrides"
                 rows={3}
                 placeholder='{"simulacoes_por_mes": 100}'
-                className={`${input} font-mono`}
+                className={`${inputClass} font-mono`}
               />
             </label>
-            <button className={button}>Liberar plano (novo ciclo a partir de hoje)</button>
-            <p className="text-xs text-fg-faint">
-              Fecha o ciclo atual (o histórico de usado e não usado fica guardado) e abre um novo
-              com âncora em hoje. Use o plano &quot;teste&quot; para rebaixar um cliente que não
-              renovou.
-            </p>
+            <button className={buttonPrimary}>Liberar plano (novo ciclo a partir de hoje)</button>
           </form>
 
           <form
@@ -237,72 +261,110 @@ export default async function AdminUserPage({
             className="space-y-3 border-t border-overlay/[0.06] pt-4"
           >
             <input type="hidden" name="target" value={id} />
-            <label className="block text-xs text-fg-subtle">
+            <label className={fieldLabel}>
               Overrides do cliente (substitui os atuais; vale já no ciclo atual; null remove o teto)
               <textarea
                 name="overrides"
                 rows={3}
                 defaultValue={JSON.stringify(quota?.overrides ?? {}, null, 2)}
-                className={`${input} font-mono`}
+                className={`${inputClass} font-mono`}
               />
             </label>
-            <button className={button}>Salvar overrides</button>
+            <button className={buttonPrimary}>Salvar overrides</button>
           </form>
-        </Section>
+        </SectionCard>
       )}
 
       {isCliente && (
-        <Section title="Histórico de ciclos">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase tracking-wider text-fg-faint">
-              <tr>
-                <th className="py-2">Período</th>
-                <th className="py-2">Plano</th>
-                <th className="py-2">Uso (usado / limite · não usado)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(periods ?? []).map((p) => {
-                const summary: Summary = p.closed_at
-                  ? ((p.usage_summary as Summary | null) ?? {})
-                  : Object.fromEntries(
-                      (openCounters ?? []).map((c) => [
-                        c.chave,
-                        { limite: c.limite, usado: c.usadas, nao_usado: c.limite - c.usadas },
-                      ]),
-                    );
-                return (
+        <SectionCard title="Histórico de ciclos" description="Últimos 12 ciclos.">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase tracking-wider text-fg-faint">
+                <tr>
+                  <th className="py-2 pr-4">Período</th>
+                  <th className="py-2 pr-4">Plano</th>
+                  <th className="py-2">Uso (usado / limite · não usado)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.periods.map((p) => (
                   <tr key={p.id} className="border-t border-overlay/[0.04]">
-                    <td className="py-2 text-fg">
-                      {fmtDate(p.period_start)} a {fmtDate(p.period_end)}
-                      {!p.closed_at && <span className="ml-2 text-xs text-accent-fg">atual</span>}
+                    <td className="whitespace-nowrap py-2 pr-4 text-fg">
+                      {fmtDate(p.start)} a {fmtDate(p.end)}
+                      {!p.closed_at && <Badge className="ml-2">atual</Badge>}
                     </td>
-                    <td className="py-2 text-fg-muted">
-                      {(p.plans as { slug: string } | null)?.slug}
-                    </td>
+                    <td className="py-2 pr-4 text-fg-muted">{p.plan_slug}</td>
                     <td className="py-2 text-xs text-fg-muted">
-                      {Object.entries(summary).map(([k, v]) => (
+                      {Object.entries(p.usage_summary ?? {}).map(([k, v]) => (
                         <span key={k} className="mr-3 whitespace-nowrap">
                           {COUNTER_LABELS[k] ?? k}: {v.usado}/{v.limite} · {v.nao_usado} não usado
                         </span>
                       ))}
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Section>
+                ))}
+                {detail.periods.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="py-4 text-center text-fg-subtle">
+                      Sem ciclos registrados.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </SectionCard>
       )}
 
-      <Section title="Sessões e desligamento">
-        <form action={revokeSessionsAction} className="flex items-center gap-3">
+      <SectionCard title="Uso recente" description="Últimos 20 eventos de uso.">
+        {events === null ? (
+          <Notice tone="error">Não foi possível carregar os eventos de uso.</Notice>
+        ) : events.length === 0 ? (
+          <p className="text-sm text-fg-muted">Nenhum uso registrado.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase tracking-wider text-fg-faint">
+                <tr>
+                  <th className="py-2 pr-4">Quando</th>
+                  <th className="py-2 pr-4">Ação</th>
+                  <th className="py-2 pr-4">Qtd.</th>
+                  <th className="py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((e) => (
+                  <tr key={e.id} className="border-t border-overlay/[0.04]">
+                    <td className="whitespace-nowrap py-2 pr-4 text-fg">
+                      {fmtDateTime(e.reserved_at)}
+                    </td>
+                    <td className="py-2 pr-4 text-fg-muted">
+                      {e.acao}
+                      {e.modo && <span className="text-fg-faint"> · {e.modo}</span>}
+                    </td>
+                    <td className="py-2 pr-4 tabular-nums text-fg">{e.quantidade}</td>
+                    <td className="py-2">
+                      <Badge tone={EVENT_TONES[e.status]}>{e.status}</Badge>
+                      {e.refund_reason && (
+                        <span className="ml-2 text-xs text-fg-faint">{e.refund_reason}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Sessões e acesso">
+        <form action={revokeSessionsAction} className="flex flex-wrap items-center gap-3">
           <input type="hidden" name="target" value={id} />
-          <button className={button}>Encerrar sessões</button>
+          <button className={buttonSecondary}>Encerrar sessões</button>
           <span className="text-xs text-fg-faint">O token atual expira em até 15 minutos.</span>
         </form>
 
-        {!isSelf && roleRow?.status !== "desativado" && (
+        {!isSelf && !isBanned && (
           <form action={banUserAction} className="space-y-3 border-t border-overlay/[0.06] pt-4">
             <input type="hidden" name="target" value={id} />
             <p className="text-sm text-fg">
@@ -310,33 +372,70 @@ export default async function AdminUserPage({
               conta e o histórico de uso são preservados; nada é apagado.
             </p>
             <div className="grid gap-3 md:grid-cols-2">
-              <label className="text-xs text-fg-subtle">
+              <label className={fieldLabel}>
                 Motivo
-                <input name="nota" placeholder="ex.: desligamento em 30/11" className={input} />
+                <input
+                  name="nota"
+                  placeholder="ex.: desligamento em 30/11"
+                  className={inputClass}
+                />
               </label>
-              <label className="text-xs text-fg-subtle">
+              <label className={fieldLabel}>
                 Digite BANIR para confirmar
-                <input name="confirm" autoComplete="off" className={input} />
+                <input name="confirm" autoComplete="off" className={inputClass} />
               </label>
             </div>
-            <button className={button}>Banir usuário</button>
+            <button className={buttonDanger}>Banir usuário</button>
           </form>
         )}
-      </Section>
 
-      <Section title="Auditoria recente">
-        <ul className="space-y-2 text-xs text-fg-muted">
-          {(audit ?? []).map((a) => (
-            <li key={a.id}>
-              <span className="text-fg">{new Date(a.created_at).toLocaleString("pt-BR")}</span> ·{" "}
-              {a.acao}
-              {a.nota ? ` · ${a.nota}` : ""} · antes {JSON.stringify(a.before)} → depois{" "}
-              {JSON.stringify(a.after)}
-            </li>
-          ))}
-          {(audit ?? []).length === 0 && <li>Sem registros.</li>}
-        </ul>
-      </Section>
+        {isBanned && (
+          <form action={unbanUserAction} className="space-y-3 border-t border-overlay/[0.06] pt-4">
+            <input type="hidden" name="target" value={id} />
+            <p className="text-sm text-fg">
+              Reativar devolve o acesso com o mesmo papel de antes. Se era colaborador, confira se a
+              conta Microsoft 365 já foi reativada.
+            </p>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className={`${fieldLabel} min-w-48 flex-1`}>
+                Motivo
+                <input name="nota" placeholder="ex.: readmitido" className={inputClass} />
+              </label>
+              <button className={buttonPrimary}>Reativar usuário</button>
+            </div>
+          </form>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Auditoria recente" description="Últimas 20 alterações neste usuário.">
+        {detail.recent_audit.length === 0 ? (
+          <p className="text-sm text-fg-muted">Sem registros.</p>
+        ) : (
+          <ul className="divide-y divide-overlay/[0.04]">
+            {detail.recent_audit.map((a) => (
+              <li key={a.id} className="py-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-sm font-medium text-fg">{AUDIT_LABELS[a.acao] ?? a.acao}</p>
+                  <p className="text-xs text-fg-subtle">{fmtDateTime(a.created_at)}</p>
+                </div>
+                <p className="mt-0.5 text-xs text-fg-muted">
+                  por {a.actor_email ?? "sistema (bootstrap ou migration)"}
+                  {a.nota && <> · “{a.nota}”</>}
+                </p>
+                <details className="mt-2 text-xs">
+                  <summary className="cursor-pointer text-fg-subtle hover:text-accent-fg">
+                    Antes e depois
+                  </summary>
+                  <div className="mt-2 grid gap-2 md:grid-cols-2">
+                    <Json value={a.before} />
+                    <Json value={a.after} />
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
     </main>
   );
 }

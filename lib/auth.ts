@@ -44,17 +44,16 @@ export async function requireRole(...roles: AppRole[]) {
 // Guarda das rotas e ações administrativas: confere a claim e RELÊ o papel do banco (leitura
 // fresca), para que um admin rebaixado perca o acesso na hora, mesmo com token ainda válido.
 // Visitante deslogado também recebe 404 (não redireciona para o login, para não revelar a rota).
+// A releitura vai por RPC: as tabelas de public não têm SELECT para `authenticated`, e
+// my_effective_limits() devolve papel e status lidos de user_roles no momento da chamada.
 export const requireAdmin = cache(async () => {
   const claims = await getOptionalClaims();
   if (!claims || roleFromClaims(claims) !== "admin") notFound();
 
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("user_roles")
-    .select("role, status")
-    .eq("user_id", claims.sub)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("my_effective_limits");
+  const me = data as { role?: string | null; status?: string | null } | null;
 
-  if (data?.role !== "admin" || data.status !== "ativo") notFound();
+  if (error || me?.role !== "admin" || me.status !== "ativo") notFound();
   return claims;
 });

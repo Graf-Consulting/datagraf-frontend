@@ -389,6 +389,44 @@ export type Database = {
         Args: { p_nota?: string; p_target: string };
         Returns: Json;
       };
+      admin_get_config: { Args: never; Returns: Json };
+      admin_get_user: { Args: { p_target: string }; Returns: Json };
+      admin_list_audit: {
+        Args: {
+          p_acao?: string;
+          p_actor?: string;
+          p_cursor?: number;
+          p_from?: string;
+          p_limit?: number;
+          p_target?: string;
+          p_to?: string;
+        };
+        Returns: Json;
+      };
+      admin_list_plans: { Args: never; Returns: Json };
+      admin_list_usage_events: {
+        Args: {
+          p_acao?: string;
+          p_cursor?: string;
+          p_from?: string;
+          p_limit?: number;
+          p_status?: Database["public"]["Enums"]["usage_status"];
+          p_target?: string;
+          p_to?: string;
+        };
+        Returns: Json;
+      };
+      admin_list_users: {
+        Args: {
+          p_busca?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_plan_slug?: string;
+          p_role?: Database["public"]["Enums"]["app_role"];
+          p_status?: Database["public"]["Enums"]["user_status"];
+        };
+        Returns: Json;
+      };
       admin_release_plan: {
         Args: {
           p_contract_end_date?: string;
@@ -399,6 +437,12 @@ export type Database = {
         Returns: Json;
       };
       admin_revoke_sessions: { Args: { p_target: string }; Returns: Json };
+      admin_set_config: { Args: { p_key: string; p_nota?: string; p_value: Json }; Returns: Json };
+      // p_date aceita null (limpa a data), embora o gerador marque string
+      admin_set_contract_end_date: {
+        Args: { p_date: string | null; p_nota?: string; p_target: string };
+        Returns: Json;
+      };
       admin_set_override: {
         Args: { p_overrides: Json; p_target: string };
         Returns: Json;
@@ -411,10 +455,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_unban_user: { Args: { p_nota?: string; p_target: string }; Returns: Json };
       admin_update_plan_limits: {
         Args: { p_limits: Json; p_plan_slug: string };
         Returns: Json;
       };
+      admin_usage_overview: { Args: { p_from: string; p_to: string }; Returns: Json };
       confirm_usage: { Args: { p_event_id: string }; Returns: Json };
       custom_access_token_hook: { Args: { event: Json }; Returns: Json };
       my_effective_limits: { Args: never; Returns: Json };
@@ -434,6 +480,7 @@ export type Database = {
         Returns: Json;
       };
       resolve_effective_limits: { Args: { p_user_id: string }; Returns: Json };
+      simulator_config: { Args: never; Returns: Json };
     };
     Enums: {
       app_role: "cliente" | "analista" | "admin";

@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 
-// Cliente com a secret key (service role). Só para a Admin API do Auth (listar e banir usuários),
+// Cliente com a secret key (service role). Só para a Admin API do Auth (banir e reativar usuários),
 // sempre atrás de requireAdmin(). Escritas de papel/cota NÃO passam por aqui: vão pelas funções
 // admin_* do banco com o JWT do próprio admin, que validam e auditam (lib/admin.ts).
 export function createAdminClient() {
