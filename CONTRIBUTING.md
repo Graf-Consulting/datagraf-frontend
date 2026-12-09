@@ -11,11 +11,13 @@ Rode tudo e só siga se passar:
 npm run lint
 npm run format:check   # ou npm run format para corrigir
 npx tsc --noEmit
+npm test
 npm run build
 ```
 
-O projeto ainda não tem testes automatizados. Descreva no commit ou no PR o que você verificou
-manualmente (por exemplo, login, navegação logado e deslogado).
+Os testes automatizados (Vitest) ficam em `test/`, espelhando as pastas do código
+(`test/api/` testa `lib/api/`), e por enquanto cobrem o cliente da API.
+Descreva no commit ou no PR o que você verificou manualmente (por exemplo, login, navegação logado e deslogado).
 
 ## Git
 

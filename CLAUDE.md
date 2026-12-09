@@ -9,10 +9,10 @@ específico para agentes.
 Rode antes de dizer que algo está pronto e informe o resultado real:
 
 ```bash
-npm run lint && npm run format:check && npx tsc --noEmit --incremental false && npm run build
+npm run lint && npm run format:check && npx tsc --noEmit --incremental false && npm test && npm run build
 ```
 
-Não há testes. Sem conta OAuth, o fluxo logado não pode ser testado por você; diga isso
+Os testes (Vitest) ficam em `test/` e cobrem só o cliente da API (`lib/api/`). Sem conta OAuth, o fluxo logado não pode ser testado por você; diga isso
 explicitamente em vez de assumir que funciona.
 
 ## Coisas fáceis de errar
@@ -26,6 +26,9 @@ explicitamente em vez de assumir que funciona.
   a resposta que o `setAll` montou (com cookies e headers de cache).
 - **Não use `getSession()` no servidor.** Use `getClaims()`.
 - **`useAuth()` é só para UI.** Autorização acontece no servidor.
+- **Chamada à API Datagraf só pelo `api` de [lib/api](lib/api/index.ts)** (token, renovação, `X-Request-Id`,
+  erros). Nunca monte `fetch` para a API na tela. Erro: decida por `erro.codigo` (`actionFor`), mostre
+  `userMessage` ou `<ApiErrorNotice>`. O `/me` é só para a interface; a guarda continua no servidor.
 - **URLs internas sem barra no final** (`/hub`, não `/hub/`), que é o padrão do Next.js. Para
   marcar item de menu ativo, use `isActivePath()` ([lib/navigation.ts](lib/navigation.ts)).
 - **Logout usa `window.location.href` de propósito** (limpa o router cache). Não troque por

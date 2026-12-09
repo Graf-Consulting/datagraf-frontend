@@ -1,10 +1,11 @@
 import { requireToolAccess } from "@/lib/entitlements";
 import { ArrowLeft, MapPin } from "lucide-react";
 import Link from "next/link";
+import { QuotaPanel } from "@/components/odsim/QuotaPanel";
 
 export default async function SimulatorPage() {
-  // Modo interativo (par único). A simulação em lote, quando existir, usa requireToolAccess("simulador", "lote").
-  await requireToolAccess("simulador", "single_pair");
+  // Modo interativo (par único). Os outros modos (od_matrix, multimodal_alternatives) entram com a integração do simulador.
+  const eff = await requireToolAccess("simulador", "single_pair");
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-8">
@@ -15,6 +16,8 @@ export default async function SimulatorPage() {
         <ArrowLeft className="h-4 w-4" />
         Voltar para ODSim
       </Link>
+
+      {!eff?.bypass && <QuotaPanel />}
 
       <section className="glass-accent rounded-2xl p-8 text-center md:p-10">
         <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10">

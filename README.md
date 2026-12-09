@@ -29,21 +29,24 @@ npm run dev                  # http://localhost:3000
 Para o login funcionar localmente, o projeto Supabase precisa ter os providers Google e Azure
 habilitados e `http://localhost:3000/auth/callback` na lista de Redirect URLs.
 
-| Variável                               | Descrição                              |
-| -------------------------------------- | -------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | URL do projeto Supabase                |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Chave pública (publishable) do projeto |
+| Variável                               | Descrição                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`             | URL do projeto Supabase                                                                    |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Chave pública (publishable) do projeto                                                     |
+| `NEXT_PUBLIC_API_URL`                  | URL base da API Datagraf (local: `http://localhost:8000`); vazia = o front não chama a API |
 
 ## Scripts
 
-| Comando                | O que faz                                  |
-| ---------------------- | ------------------------------------------ |
-| `npm run dev`          | Servidor de desenvolvimento                |
-| `npm run build`        | Build de produção                          |
-| `npm run start`        | Sobe o build de produção                   |
-| `npm run lint`         | ESLint                                     |
-| `npm run format`       | Formata o código com Prettier              |
-| `npm run format:check` | Verifica a formatação sem alterar arquivos |
+| Comando                | O que faz                                                 |
+| ---------------------- | --------------------------------------------------------- |
+| `npm run dev`          | Servidor de desenvolvimento                               |
+| `npm run build`        | Build de produção                                         |
+| `npm run start`        | Sobe o build de produção                                  |
+| `npm run lint`         | ESLint                                                    |
+| `npm run format`       | Formata o código com Prettier                             |
+| `npm run format:check` | Verifica a formatação sem alterar arquivos                |
+| `npm test`             | Testes (Vitest)                                           |
+| `npm run gen:api`      | Gera `lib/api/schema.ts` a partir do OpenAPI da API local |
 
 ## Rotas
 
