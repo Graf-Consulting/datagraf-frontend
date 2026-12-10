@@ -2,7 +2,8 @@
 
 Frontend do Nativ (GRAF): Next.js 16 App Router, React 19, TypeScript, Tailwind 3,
 Supabase Auth. Deploy na Vercel. Siga o [CONTRIBUTING.md](CONTRIBUTING.md); abaixo está só o que é
-específico para agentes.
+específico para agentes. Ao criar ou revisar código, siga também a skill
+[nextjs-quality](.claude/skills/nextjs-quality/SKILL.md) (checklist de página, dados, UI e testes).
 
 ## Verificação
 
